@@ -1,13 +1,24 @@
 import { Component, OnInit } from '@angular/core';
 import { LocalDataSource } from 'ng2-smart-table';
 import { HttpParams } from '@angular/common/http';
-import { NbToastrService } from '@nebular/theme';
+import { NbDialogService, NbToastrService } from '@nebular/theme';
 
 import { EscPessoaService, EscPessoaFilters } from '../esc-pessoa.service';
+import {
+  ConfirmarUnificacaoDialogComponent,
+} from '../../../../../shared/components/confirmar-unificacao-dialog/confirmar-unificacao-dialog.component';
+import {
+  UnificacaoAutomaticaService,
+} from '../../../../../shared/services/unificacao-automatica.service';
+import {
+  ControleMigracaoPessoaService,
+} from '../../../../../shared/services/controle-migracao-pessoa.service';
+
+type ResultadoMigracao = 'NOVO' | 'VINCULADO' | 'IGNORADO' | 'NAO_MIGRAR';
 
 /*
  * Lista das pessoas da Escola a serem migradas para o Cadastro Único.
- * Nesta etapa só lista: a migração (botões) entra no próximo passo.
+ * 💾 grava uma pessoa; ▶ processa um lote de 100 da lista.
  */
 @Component({
   selector: 'ngx-esc-pessoa-iud',
@@ -19,6 +30,15 @@ export class EscPessoaIudComponent implements OnInit {
   source: LocalDataSource = new LocalDataSource();
   isLoading = false;
   mensagemErro = '';
+
+  processandoLote = false;
+  progressoLote = 0;
+  etapaLote = '';
+  detalheLote = '';
+  totalProcessados = 0;
+  totalVinculados = 0;
+  totalIgnorados = 0;
+  totalErros = 0;
 
   filtro: EscPessoaFilters = new EscPessoaFilters();
 
@@ -123,6 +143,9 @@ export class EscPessoaIudComponent implements OnInit {
   constructor(
     private service: EscPessoaService,
     private toastrService: NbToastrService,
+    private dialogService: NbDialogService,
+    private unificacaoAutomaticaService: UnificacaoAutomaticaService,
+    private controleMigracaoPessoaService: ControleMigracaoPessoaService,
   ) { }
 
   ngOnInit(): void {
@@ -140,23 +163,218 @@ export class EscPessoaIudComponent implements OnInit {
     this.execSearch(this.buildBaseParams());
   }
 
-  /*
-   * Botão de processar o lote e botão de gravar a linha:
-   * a migração da Escola ainda não existe no back-end.
-   */
   onCreateConfirm(_event: any): void {
-    this.avisarMigracaoIndisponivel();
+    this.processarLote();
   }
 
-  onEditarLinha(_event: any): void {
-    this.avisarMigracaoIndisponivel();
+  /*
+   * 💾 de uma linha. O status da lista só compara o CPF; a decisão
+   * de vincular segue a mesma regra do Saneamento (nome e nascimento):
+   * - CPF não existe no cadastro: cria a pessoa nova;
+   * - automática: vincula;
+   * - inválida: não grava;
+   * - dúvida: abre o diálogo (Sim vincula, Não marca "não migrar").
+   */
+  async onEditarLinha(event: any): Promise<void> {
+    const pessoa = event?.data;
+    const pessoaId = Number(pessoa?.pessoa);
+
+    if (!pessoaId) {
+      this.toastrService.danger('Código da pessoa não encontrado.', 'Erro');
+      return;
+    }
+
+    this.isLoading = true;
+
+    try {
+      const resultado = await this.migrarPessoa(pessoa, true);
+
+      const mensagens: Record<ResultadoMigracao, string> = {
+        NOVO: `Pessoa ${pessoaId} migrada para o Cadastro Único.`,
+        VINCULADO: `Pessoa ${pessoaId} vinculada ao Cadastro Único.`,
+        NAO_MIGRAR: 'Pessoa retirada da lista de migração.',
+        IGNORADO: '',
+      };
+
+      if (resultado !== 'IGNORADO') {
+        this.toastrService.success(mensagens[resultado], 'Sucesso');
+        this.recarregar();
+      }
+    } catch (e: any) {
+      console.error(`Erro ao processar a pessoa da Escola ${pessoaId}`, e);
+      this.toastrService.danger(this.mensagemDoErro(e, `Erro ao processar a pessoa ${pessoaId}.`), 'Erro');
+    } finally {
+      this.isLoading = false;
+    }
   }
 
-  private avisarMigracaoIndisponivel(): void {
-    this.toastrService.warning(
-      'A migração das pessoas da Escola será liberada no próximo passo.',
-      'Atenção',
+  /*
+   * Migra uma pessoa. Com perguntar = false (lote), os casos de
+   * dúvida são ignorados em vez de abrir o diálogo.
+   */
+  private async migrarPessoa(pessoa: any, perguntar: boolean): Promise<ResultadoMigracao> {
+    const pessoaId = Number(pessoa?.pessoa);
+    const cpf = pessoa?.cgcCpfDigits || String(pessoa?.cgcCpf ?? '').replace(/\D/g, '');
+
+    if (!cpf) {
+      throw new Error(`CPF não encontrado para a pessoa ${pessoaId}.`);
+    }
+
+    const existente = await this.service.existeCpfCnpjNoCadUnico(cpf, 'F');
+
+    if (!existente?.existe) {
+      await this.service.processarCpfUnico(pessoaId);
+      return 'NOVO';
+    }
+
+    const avaliacao = this.unificacaoAutomaticaService.avaliar(
+      {
+        nome: pessoa?.nome ?? null,
+        cpfCnpj: cpf,
+        dataNascimento: pessoa?.dataNascimento ?? null,
+      },
+      {
+        nome: existente?.nome ?? null,
+        cpfCnpj: existente?.cpfCnpj ?? cpf,
+        dataNascimento: existente?.dataNascimento ?? null,
+      },
     );
+
+    if (avaliacao.decisao === 'AUTOMATICA') {
+      await this.service.processarJaExisteCadUnico(pessoaId);
+      return 'VINCULADO';
+    }
+
+    if (avaliacao.decisao === 'INVALIDA') {
+      if (perguntar) {
+        this.toastrService.danger(avaliacao.motivo, 'Dados incompatíveis');
+      }
+      return 'IGNORADO';
+    }
+
+    if (!perguntar) {
+      return 'IGNORADO';
+    }
+
+    const confirmou = await this.dialogService
+      .open(ConfirmarUnificacaoDialogComponent, {
+        closeOnBackdropClick: false,
+        context: {
+          tituloOrigem: 'Escola',
+          pessoaOrigem: {
+            nome: pessoa?.nome ?? null,
+            cpfCnpj: pessoa?.cgcCpf ?? cpf,
+            dataNascimento: pessoa?.dataNascimento ?? null,
+          },
+          pessoaCadUnico: existente,
+        },
+      } as any)
+      .onClose
+      .toPromise();
+
+    if (confirmou === false) {
+      await this.controleMigracaoPessoaService.registrarNaoMigrar('ESCOLA', pessoaId);
+      return 'NAO_MIGRAR';
+    }
+
+    if (confirmou !== true) {
+      return 'IGNORADO';
+    }
+
+    await this.service.processarJaExisteCadUnico(pessoaId);
+    return 'VINCULADO';
+  }
+
+  /*
+   * ▶: processa um lote de 100 da lista (com os filtros da tela).
+   * Os processados saem da lista; o próximo clique pega o lote seguinte.
+   */
+  private async processarLote(): Promise<void> {
+    if (this.processandoLote) {
+      this.toastrService.warning('Já existe um processamento em andamento.', 'Aviso');
+      return;
+    }
+
+    this.processandoLote = true;
+    this.isLoading = true;
+    this.progressoLote = 0;
+    this.totalProcessados = 0;
+    this.totalVinculados = 0;
+    this.totalIgnorados = 0;
+    this.totalErros = 0;
+    this.mensagemErro = '';
+    this.etapaLote = 'Carregando lote...';
+    this.detalheLote = 'Buscando registros no servidor.';
+
+    try {
+      const params = (this.filtro.params || this.buildBaseParams())
+        .set('page', '0')
+        .set('size', '100');
+
+      const filtroLote = new EscPessoaFilters();
+      filtroLote.params = params;
+
+      const resposta = await this.service.pesquisar(filtroLote as any);
+      const pessoas = (resposta?.escPessoas ?? []).map((p: any) => this.normalizePessoaRow(p));
+
+      if (!pessoas.length) {
+        this.toastrService.warning('Não há registros para processar.', 'Aviso');
+        return;
+      }
+
+      this.etapaLote = 'Processando lote...';
+
+      for (let i = 0; i < pessoas.length; i++) {
+        const pessoa = pessoas[i];
+        const pessoaId = Number(pessoa?.pessoa);
+
+        this.detalheLote = `Registro ${i + 1} de ${pessoas.length}. Pessoa: ${pessoaId || 'não identificada'}.`;
+        this.progressoLote = Math.round(((i + 1) / pessoas.length) * 100);
+
+        try {
+          const resultado = await this.migrarPessoa(pessoa, false);
+
+          if (resultado === 'NOVO') this.totalProcessados++;
+          if (resultado === 'VINCULADO') this.totalVinculados++;
+          if (resultado === 'IGNORADO') this.totalIgnorados++;
+        } catch (e: any) {
+          this.totalErros++;
+          console.error(`Erro ao processar a pessoa da Escola ${pessoaId}`, e);
+          this.mensagemErro = `Pessoa ${pessoaId || 'não identificada'}: `
+            + this.mensagemDoErro(e, 'Não foi possível processar a pessoa.');
+        }
+      }
+
+      const resumo = `Lote finalizado. Novos: ${this.totalProcessados}. `
+        + `Vinculados: ${this.totalVinculados}. Ignorados: ${this.totalIgnorados}. `
+        + `Erros: ${this.totalErros}.`;
+
+      if (this.totalErros > 0) {
+        this.toastrService.warning(resumo, 'Finalizado com erros');
+      } else {
+        this.toastrService.success(resumo, 'Sucesso');
+      }
+
+      this.recarregar();
+    } catch (e: any) {
+      console.error('Erro ao executar o lote da Escola.', e);
+      this.mensagemErro = this.mensagemDoErro(e, 'Erro ao executar o processamento em lote.');
+      this.toastrService.danger(this.mensagemErro, 'Erro');
+    } finally {
+      this.processandoLote = false;
+      this.isLoading = false;
+    }
+  }
+
+  private recarregar(): void {
+    this.execSearch(this.filtro.params || this.buildBaseParams());
+  }
+
+  private mensagemDoErro(e: any, padrao: string): string {
+    if (typeof e?.error === 'string' && e.error.trim()) {
+      return e.error.trim();
+    }
+    return e?.error?.message || e?.message || padrao;
   }
 
   private buildBaseParams(): HttpParams {

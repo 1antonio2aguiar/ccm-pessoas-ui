@@ -5,7 +5,24 @@
 
   <nb-card-body>
 
-    <div *ngIf="mensagemErro" class="lote-erro">
+    <div *ngIf="processandoLote" class="lote-progress-wrapper">
+      <div class="lote-progress-text">
+        <strong>{{ etapaLote }}</strong>
+        <div class="mt-2">{{ detalheLote }}</div>
+      </div>
+
+      <nb-progress-bar [value]="progressoLote" status="primary">
+      </nb-progress-bar>
+
+      <div class="lote-progress-text mt-2">
+        <span>Novos: {{ totalProcessados }}</span>
+        <span> | Vinculados: {{ totalVinculados }}</span>
+        <span> | Ignorados: {{ totalIgnorados }}</span>
+        <span> | Erros: {{ totalErros }}</span>
+      </div>
+    </div>
+
+    <div *ngIf="mensagemErro && !processandoLote" class="lote-erro">
       <strong>Erro:</strong> {{ mensagemErro }}
     </div>
 

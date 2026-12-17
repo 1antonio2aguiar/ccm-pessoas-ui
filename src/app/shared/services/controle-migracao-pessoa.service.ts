@@ -22,7 +22,7 @@ export class ControleMigracaoPessoaService {
   ) {}
 
   registrarNaoMigrar(
-    banco: 'PESSOAS' | 'RH' | 'SANE',
+    banco: 'PESSOAS' | 'RH' | 'SANE' | 'ESCOLA',
     cdOrigem: number
   ): Promise<string> {
 

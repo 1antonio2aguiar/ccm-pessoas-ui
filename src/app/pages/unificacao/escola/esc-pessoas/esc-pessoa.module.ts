@@ -24,6 +24,9 @@ import {
 
 import { escPessoaRoutedComponents } from './esc-pessoa-routing.module';
 import { EscPessoaRoutingModule } from './esc-pessoa-routing.module';
+import {
+  ConfirmarUnificacaoDialogModule,
+} from '../../../../shared/components/confirmar-unificacao-dialog/confirmar-unificacao-dialog.module';
 
 @NgModule({
   declarations: [
@@ -52,6 +55,7 @@ import { EscPessoaRoutingModule } from './esc-pessoa-routing.module';
     ReactiveFormsModule,
 
     EscPessoaRoutingModule,
+    ConfirmarUnificacaoDialogModule,
   ],
 })
 export class EscPessoaModule {}
