@@ -1,0 +1,20 @@
+<nb-card>
+  <nb-card-header>
+    Pessoas da Escola - Somente pessoas físicas com CPF único
+  </nb-card-header>
+
+  <nb-card-body>
+
+    <div *ngIf="mensagemErro" class="lote-erro">
+      <strong>Erro:</strong> {{ mensagemErro }}
+    </div>
+
+    <ng2-smart-table
+      [settings]="settings"
+      [source]="source"
+      (create)="onCreateConfirm($event)"
+      (edit)="onEditarLinha($event)">
+    </ng2-smart-table>
+
+  </nb-card-body>
+</nb-card>
