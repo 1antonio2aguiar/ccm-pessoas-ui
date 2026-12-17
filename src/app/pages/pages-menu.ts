@@ -146,6 +146,18 @@ export const MENU_ITEMS: NbMenuItem[] = [
             ],
           },
 
+          {
+            title: 'ESCOLA',
+            icon: 'book-outline',
+            children: [
+              {
+                title: 'Pessoas Escola',
+                icon: 'person-outline',
+                link: '/pages/unificacao/escola',
+              },
+            ],
+          },
+
         ],
       },
 
