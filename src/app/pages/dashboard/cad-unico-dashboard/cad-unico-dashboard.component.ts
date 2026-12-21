@@ -76,6 +76,10 @@ export class CadUnicoDashboardComponent implements OnInit {
               value: this.resumo.totalOrigemSane,
               name: 'SANE',
             },
+            {
+              value: this.resumo.totalOrigemEscola,
+              name: 'ESCOLA',
+            },
           ],
         },
       ],

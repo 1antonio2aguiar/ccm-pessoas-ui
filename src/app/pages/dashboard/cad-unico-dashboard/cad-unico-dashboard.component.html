@@ -51,6 +51,15 @@
       </nb-card>
     </div>
 
+    <div class="col-md-2 mb-2">
+      <nb-card>
+        <nb-card-body>
+          <div class="titulo">Origem ESCOLA</div>
+          <div class="valor">{{ resumo.totalOrigemEscola }}</div>
+        </nb-card-body>
+      </nb-card>
+    </div>
+
   </div>
 
   <div class="row">
@@ -87,6 +96,15 @@
         <nb-card-body>
           <div class="titulo">Múltiplas Origens</div>
           <div class="valor">{{ resumo.totalComMaisDeUmaOrigem }}</div>
+        </nb-card-body>
+      </nb-card>
+    </div>
+
+    <div class="col-md-2 mb-2">
+      <nb-card>
+        <nb-card-body>
+          <div class="titulo">Escola sem Endereço</div>
+          <div class="valor">{{ resumo.totalEscolaSemEndereco }}</div>
         </nb-card-body>
       </nb-card>
     </div>

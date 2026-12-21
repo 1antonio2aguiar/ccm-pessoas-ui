@@ -9,10 +9,12 @@ export interface CadUnicoDashboardResumo {
   totalOrigemPessoas: number;
   totalOrigemRh: number;
   totalOrigemSane: number;
+  totalOrigemEscola: number;
   totalCpf: number;
   totalCnpj: number;
   totalSemEndereco: number;
   totalComMaisDeUmaOrigem: number;
+  totalEscolaSemEndereco: number;
 }
 
 @Injectable({
