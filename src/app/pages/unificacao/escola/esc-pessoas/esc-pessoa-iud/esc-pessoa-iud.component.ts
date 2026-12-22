@@ -202,7 +202,11 @@ export class EscPessoaIudComponent implements OnInit {
       }
     } catch (e: any) {
       console.error(`Erro ao processar a pessoa da Escola ${pessoaId}`, e);
-      this.toastrService.danger(this.mensagemDoErro(e, `Erro ao processar a pessoa ${pessoaId}.`), 'Erro');
+      this.toastrService.danger(
+        this.mensagemDoErro(e, 'Não foi possível processar a pessoa.'),
+        `Pessoa ${pessoaId} não migrada`,
+        { duration: 15000, destroyByClick: true, toastClass: 'toast-multilinha' },
+      );
     } finally {
       this.isLoading = false;
     }
@@ -370,11 +374,32 @@ export class EscPessoaIudComponent implements OnInit {
     this.execSearch(this.filtro.params || this.buildBaseParams());
   }
 
+  /*
+   * O backend devolve {"message": "...", "path": "..."}, às vezes como objeto
+   * e às vezes como texto (JSON em string). Mostra só o "message".
+   */
   private mensagemDoErro(e: any, padrao: string): string {
-    if (typeof e?.error === 'string' && e.error.trim()) {
-      return e.error.trim();
+    let corpo = e?.error;
+
+    if (typeof corpo === 'string') {
+      const texto = corpo.trim();
+      try {
+        corpo = JSON.parse(texto);
+      } catch {
+        return texto || e?.message || padrao;
+      }
     }
-    return e?.error?.message || e?.message || padrao;
+
+    const mensagem = corpo?.message || corpo?.mensagem || corpo?.detail;
+    if (typeof mensagem === 'string' && mensagem.trim()) {
+      return mensagem.trim();
+    }
+
+    if (e?.status === 0) {
+      return 'Sem resposta da API. Verifique se o backend está rodando.';
+    }
+
+    return padrao;
   }
 
   private buildBaseParams(): HttpParams {

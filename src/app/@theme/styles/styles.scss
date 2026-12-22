@@ -31,3 +31,13 @@
 
   @include nb-overrides();
 };
+
+// Toast com mensagem em várias linhas (usado na tela Pessoas da Escola)
+nb-toast.toast-multilinha {
+  max-width: 34rem;
+
+  .message {
+    white-space: pre-line;
+    line-height: 1.45;
+  }
+}
