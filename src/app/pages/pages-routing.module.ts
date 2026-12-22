@@ -116,6 +116,13 @@ const routes: Routes = [{
     },
 
     {
+      path: 'unificacao/escola',
+      loadChildren: () =>
+        import('./unificacao/escola/esc-pessoas/esc-pessoa.module')
+          .then(m => m.EscPessoaModule),
+    },
+
+    {
       path: 'unificacao/enderecos/cidades',
       loadChildren: () =>
         import('./unificacao/enderecos/cidades/cidade-unificado.module')
